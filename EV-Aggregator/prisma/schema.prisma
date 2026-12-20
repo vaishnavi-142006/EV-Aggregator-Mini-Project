@@ -1,0 +1,750 @@
+// =========================================================
+// EV Aggregator - Prisma Schema for Supabase (PostgreSQL)
+// =========================================================
+// DIRECT_URL : Supabase Direct PostgreSQL Connection URI (port 5432)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DIRECT_URL")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(32)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users User[]
+
+  @@map("roles")
+}
+
+model User {
+  id                     Int       @id @default(autoincrement())
+  publicId               String    @unique @map("public_id") @db.VarChar(36)
+  email                  String    @unique @db.VarChar(255)
+  passwordHash           String    @map("password_hash") @db.VarChar(255)
+  roleId                 Int       @map("role_id")
+  isActive               Boolean   @default(true) @map("is_active")
+  isSuspended            Boolean   @default(false) @map("is_suspended")
+  isEmailVerified        Boolean   @default(false) @map("is_email_verified")
+  emailVerificationToken String?   @map("email_verification_token") @db.VarChar(128)
+  isDeleted              Boolean   @default(false) @map("is_deleted")
+  deletedAt              DateTime? @map("deleted_at") @db.Timestamptz(6)
+  lastLoginAt            DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  role                   Role                    @relation(fields: [roleId], references: [id])
+  profile                UserProfile?
+  host                   Host?
+  vehicles               Vehicle[]
+  refreshTokens          RefreshToken[]
+  passwordResetTokens    PasswordResetToken[]
+  bookings               Booking[]
+  sessions               ChargingSession[]
+  payments               Payment[]
+  favorites              Favorite[]
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  supportTickets         SupportTicket[]
+  conversations          Conversation[]
+  energyRecords          EnergyRecord[]
+  auditLogs              AuditLog[]
+  processedRefunds       Refund[]
+  reviewedVerifications  HostVerification[]
+  reviewsWritten         Review[]                @relation("ReviewerUser")
+  reviewsReceived        Review[]                @relation("TargetUser")
+
+  @@index([email, isActive], map: "ix_users_email_active")
+  @@index([roleId])
+  @@map("users")
+}
+
+model UserProfile {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @unique @map("user_id")
+  fullName          String   @map("full_name") @db.VarChar(120)
+  phone             String?  @db.VarChar(20)
+  city              String?  @db.VarChar(100)
+  state             String?  @db.VarChar(100)
+  address           String?  @db.Text
+  avatarUrl         String?  @map("avatar_url") @db.VarChar(500)
+  preferredLanguage String   @default("en") @map("preferred_language") @db.VarChar(10)
+  preferSolar       Boolean  @default(false) @map("prefer_solar")
+  themePreference   String   @default("dark") @map("theme_preference") @db.VarChar(16)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model RefreshToken {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @map("user_id")
+  tokenJti      String    @unique @map("token_jti") @db.VarChar(64)
+  tokenHash     String    @map("token_hash") @db.VarChar(128)
+  familyId      String    @map("family_id") @db.VarChar(64)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  isRevoked     Boolean   @default(false) @map("is_revoked")
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedByJti String?   @map("replaced_by_jti") @db.VarChar(64)
+  userAgent     String?   @map("user_agent") @db.VarChar(255)
+  ipAddress     String?   @map("ip_address") @db.VarChar(64)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRevoked], map: "ix_refresh_tokens_user_revoked")
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Vehicle {
+  id                         Int       @id @default(autoincrement())
+  userId                     Int       @map("user_id")
+  nickname                   String?   @db.VarChar(80)
+  vehicleCategory            String    @map("vehicle_category") @db.VarChar(40)
+  manufacturer               String    @db.VarChar(80)
+  model                      String    @db.VarChar(100)
+  registrationNumber         String?   @map("registration_number") @db.VarChar(32)
+  batteryCapacityKwh         Decimal   @map("battery_capacity_kwh") @db.Decimal(8, 2)
+  currentBatteryPct          Decimal   @default(40.00) @map("current_battery_pct") @db.Decimal(5, 2)
+  targetBatteryPct           Decimal   @default(80.00) @map("target_battery_pct") @db.Decimal(5, 2)
+  maxChargingPowerKw         Decimal   @map("max_charging_power_kw") @db.Decimal(8, 2)
+  supportedConnectors        String    @map("supported_connectors") @db.VarChar(255)
+  estimatedRangeKm           Decimal   @map("estimated_range_km") @db.Decimal(8, 2)
+  energyConsumptionKwhPerKm  Decimal   @map("energy_consumption_kwh_per_km") @db.Decimal(6, 4)
+  isPrimary                  Boolean   @default(false) @map("is_primary")
+  isDeleted                  Boolean   @default(false) @map("is_deleted")
+  deletedAt                  DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+  sessions ChargingSession[]
+
+  @@index([userId, isDeleted], map: "ix_vehicles_user_active")
+  @@map("vehicles")
+}
+
+model Host {
+  id                 Int      @id @default(autoincrement())
+  userId             Int      @unique @map("user_id")
+  businessName       String?  @map("business_name") @db.VarChar(150)
+  hostType           String   @default("home") @map("host_type") @db.VarChar(40)
+  contactPhone       String   @map("contact_phone") @db.VarChar(20)
+  city               String   @db.VarChar(100)
+  state              String   @default("Karnataka") @db.VarChar(100)
+  verificationStatus String   @default("not_submitted") @map("verification_status") @db.VarChar(32)
+  isVerifiedBadge    Boolean  @default(false) @map("is_verified_badge")
+  averageRating      Decimal  @default(0.00) @map("average_rating") @db.Decimal(3, 2)
+  totalReviews       Int      @default(0) @map("total_reviews")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifications   HostVerification[]
+  stations        ChargingStation[]
+  bookings        Booking[]
+  payments        Payment[]
+  hostEarnings    HostEarning[]
+  pricingSettings PricingSetting[]
+  energyRecords   EnergyRecord[]
+
+  @@index([verificationStatus], map: "ix_hosts_verification_status")
+  @@map("hosts")
+}
+
+model HostVerification {
+  id                       Int       @id @default(autoincrement())
+  hostId                   Int       @map("host_id")
+  applicantName            String    @map("applicant_name") @db.VarChar(120)
+  contactPhone             String    @map("contact_phone") @db.VarChar(20)
+  propertyType             String    @map("property_type") @db.VarChar(50)
+  facilityDescription      String    @map("facility_description") @db.Text
+  parkingDetails           String    @map("parking_details") @db.VarChar(255)
+  ownershipDeclaration     String    @map("ownership_declaration") @db.VarChar(255)
+  safetyEarthingOk         Boolean   @default(false) @map("safety_earthing_ok")
+  safetyMcbOk              Boolean   @default(false) @map("safety_mcb_ok")
+  safetyWeatherproofOk     Boolean   @default(false) @map("safety_weatherproof_ok")
+  safetyFireExtinguisherOk Boolean   @default(false) @map("safety_fire_extinguisher_ok")
+  consentAccepted          Boolean   @default(false) @map("consent_accepted")
+  isDemoVerification       Boolean   @default(true) @map("is_demo_verification")
+  status                   String    @default("pending") @db.VarChar(32)
+  adminRemarks             String?   @map("admin_remarks") @db.Text
+  reviewedByUserId         Int?      @map("reviewed_by_user_id")
+  reviewedAt               DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  host      Host                   @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  reviewer User? @relation(fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  documents VerificationDocument[]
+
+  @@index([hostId, status], map: "ix_host_verifications_host_status")
+  @@map("host_verifications")
+}
+
+model VerificationDocument {
+  id               Int      @id @default(autoincrement())
+  verificationId   Int      @map("verification_id")
+  documentType     String   @map("document_type") @db.VarChar(50)
+  originalFilename String   @map("original_filename") @db.VarChar(255)
+  storedFilename   String   @map("stored_filename") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  fileSizeBytes    Int      @map("file_size_bytes")
+  isDemoSynthetic  Boolean  @default(true) @map("is_demo_synthetic")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  verification HostVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+
+  @@index([verificationId])
+  @@map("verification_documents")
+}
+
+model ChargingStation {
+  id                    Int       @id @default(autoincrement())
+  hostId                Int       @map("host_id")
+  name                  String    @db.VarChar(150)
+  propertyType          String    @map("property_type") @db.VarChar(40)
+  chargerCategory       String    @map("charger_category") @db.VarChar(40)
+  currentType           String    @map("current_type") @db.VarChar(8)
+  powerRatingKw         Decimal   @map("power_rating_kw") @db.Decimal(8, 2)
+  electricityCostPerKwh Decimal   @map("electricity_cost_per_kwh") @db.Decimal(8, 2)
+  pricePerKwh           Decimal   @map("price_per_kwh") @db.Decimal(8, 2)
+  address               String    @db.Text
+  approxArea            String    @map("approx_area") @db.VarChar(150)
+  city                  String    @db.VarChar(100)
+  state                 String    @default("Karnataka") @db.VarChar(100)
+  latitude              Decimal   @db.Decimal(10, 7)
+  longitude             Decimal   @db.Decimal(10, 7)
+  availableDays         String    @default("Mon,Tue,Wed,Thu,Fri,Sat,Sun") @map("available_days") @db.VarChar(100)
+  openTime              String    @default("06:00") @map("open_time") @db.VarChar(10)
+  closeTime             String    @default("23:00") @map("close_time") @db.VarChar(10)
+  maxBookingMinutes     Int       @default(240) @map("max_booking_minutes")
+  parkingInfo           String?   @map("parking_info") @db.VarChar(255)
+  hasSolar              Boolean   @default(false) @map("has_solar")
+  solarCapacityKw       Decimal   @default(0.00) @map("solar_capacity_kw") @db.Decimal(8, 2)
+  supportedVehicles     String    @default("car,scooter,motorcycle,three_wheeler") @map("supported_vehicles") @db.VarChar(255)
+  amenities             String?   @db.VarChar(500)
+  imageUrl              String?   @map("image_url") @db.VarChar(500)
+  availabilityStatus    String    @default("available") @map("availability_status") @db.VarChar(24)
+  isActive              Boolean   @default(true) @map("is_active")
+  isDemoSample          Boolean   @default(false) @map("is_demo_sample")
+  averageRating         Decimal   @default(0.00) @map("average_rating") @db.Decimal(3, 2)
+  reviewCount           Int       @default(0) @map("review_count")
+  isDeleted             Boolean   @default(false) @map("is_deleted")
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  host              Host                   @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  connectors        ChargerConnector[]
+  availabilityRules ChargerAvailability[]
+  pricingSetting    PricingSetting?
+  pricingHistories  PricingHistory[]
+  bookings          Booking[]
+  reservedSlots     ReservedSlot[]
+  sessions          ChargingSession[]
+  hostEarnings      HostEarning[]
+  favorites         Favorite[]
+  reviews           Review[]
+  demandPredictions DemandPrediction[]
+  energyRecords     EnergyRecord[]
+
+  @@index([city, isActive, isDeleted], map: "ix_stations_city_active")
+  @@index([latitude, longitude], map: "ix_stations_geo")
+  @@index([hostId])
+  @@map("charging_stations")
+}
+
+model ChargerConnector {
+  id            Int      @id @default(autoincrement())
+  stationId     Int      @map("station_id")
+  connectorType String   @map("connector_type") @db.VarChar(40)
+  currentType   String   @map("current_type") @db.VarChar(8)
+  maxPowerKw    Decimal  @map("max_power_kw") @db.Decimal(8, 2)
+  portCount     Int      @default(1) @map("port_count")
+  status        String   @default("available") @db.VarChar(24)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  station       ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  bookings      Booking[]
+  reservedSlots ReservedSlot[]
+
+  @@index([stationId])
+  @@map("charger_connectors")
+}
+
+model ChargerAvailability {
+  id          Int      @id @default(autoincrement())
+  stationId   Int      @map("station_id")
+  dayOfWeek   Int      @map("day_of_week")
+  startTime   String   @map("start_time") @db.VarChar(10)
+  endTime     String   @map("end_time") @db.VarChar(10)
+  isAvailable Boolean  @default(true) @map("is_available")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  station ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@index([stationId])
+  @@map("charger_availability")
+}
+
+model Favorite {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  stationId Int      @map("station_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  station ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, stationId], map: "uq_favorites_user_station")
+  @@map("favorites")
+}
+
+model Booking {
+  id                 Int       @id @default(autoincrement())
+  bookingReference   String    @unique @map("booking_reference") @db.VarChar(32)
+  userId             Int       @map("user_id")
+  hostId             Int       @map("host_id")
+  stationId          Int       @map("station_id")
+  connectorId        Int       @map("connector_id")
+  vehicleId          Int       @map("vehicle_id")
+  startTime          DateTime  @map("start_time") @db.Timestamptz(6)
+  endTime            DateTime  @map("end_time") @db.Timestamptz(6)
+  durationMinutes    Int       @map("duration_minutes")
+  initialBatteryPct  Decimal   @map("initial_battery_pct") @db.Decimal(5, 2)
+  targetBatteryPct   Decimal   @map("target_battery_pct") @db.Decimal(5, 2)
+  estimatedEnergyKwh Decimal   @map("estimated_energy_kwh") @db.Decimal(10, 3)
+  agreedPricePerKwh  Decimal   @map("agreed_price_per_kwh") @db.Decimal(8, 2)
+  estimatedCostInr   Decimal   @map("estimated_cost_inr") @db.Decimal(12, 2)
+  status             String    @default("pending") @db.VarChar(24)
+  hostRemarks        String?   @map("host_remarks") @db.Text
+  cancellationReason String?   @map("cancellation_reason") @db.Text
+  acceptedAt         DateTime? @map("accepted_at") @db.Timestamptz(6)
+  cancelledAt        DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  host         Host             @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  station      ChargingStation  @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  connector    ChargerConnector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+  vehicle      Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  reservedSlot ReservedSlot?
+  session      ChargingSession?
+  payment      Payment?
+  reviews      Review[]
+
+  @@index([userId, status], map: "ix_bookings_user_status")
+  @@index([stationId, startTime, endTime], map: "ix_bookings_station_time")
+  @@index([hostId, status], map: "ix_bookings_host_status")
+  @@map("bookings")
+}
+
+model ReservedSlot {
+  id          Int      @id @default(autoincrement())
+  bookingId   Int      @unique @map("booking_id")
+  stationId   Int      @map("station_id")
+  connectorId Int      @map("connector_id")
+  startTime   DateTime @map("start_time") @db.Timestamptz(6)
+  endTime     DateTime @map("end_time") @db.Timestamptz(6)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking   Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  station   ChargingStation  @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  connector ChargerConnector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+
+  @@index([connectorId, startTime, endTime, isActive], map: "ix_reserved_slots_connector_window")
+  @@index([stationId])
+  @@map("reserved_slots")
+}
+
+model ChargingSession {
+  id                    Int       @id @default(autoincrement())
+  sessionCode           String    @unique @map("session_code") @db.VarChar(32)
+  bookingId             Int       @unique @map("booking_id")
+  userId                Int       @map("user_id")
+  stationId             Int       @map("station_id")
+  vehicleId             Int       @map("vehicle_id")
+  status                String    @default("active") @db.VarChar(24)
+  isSimulated           Boolean   @default(true) @map("is_simulated")
+  hardwareSource        String    @default("simulator") @map("hardware_source") @db.VarChar(40)
+  startedAt             DateTime  @map("started_at") @db.Timestamptz(6)
+  endedAt               DateTime? @map("ended_at") @db.Timestamptz(6)
+  elapsedSeconds        Int       @default(0) @map("elapsed_seconds")
+  simulatedExtraSeconds Int       @default(0) @map("simulated_extra_seconds")
+  initialBatteryPct     Decimal   @map("initial_battery_pct") @db.Decimal(5, 2)
+  currentBatteryPct     Decimal   @map("current_battery_pct") @db.Decimal(5, 2)
+  targetBatteryPct      Decimal   @map("target_battery_pct") @db.Decimal(5, 2)
+  effectivePowerKw      Decimal   @map("effective_power_kw") @db.Decimal(8, 2)
+  chargingEfficiency    Decimal   @default(0.900) @map("charging_efficiency") @db.Decimal(4, 3)
+  energyDeliveredKwh    Decimal   @default(0.000) @map("energy_delivered_kwh") @db.Decimal(10, 3)
+  billableEnergyKwh     Decimal   @default(0.000) @map("billable_energy_kwh") @db.Decimal(10, 3)
+  ratePerKwh            Decimal   @map("rate_per_kwh") @db.Decimal(8, 2)
+  totalCostInr          Decimal   @default(0.00) @map("total_cost_inr") @db.Decimal(12, 2)
+  carbonSavedKg         Decimal   @default(0.000) @map("carbon_saved_kg") @db.Decimal(10, 3)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking       Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  station       ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  vehicle       Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  payments      Payment[]
+  energyRecords EnergyRecord[]
+
+  @@index([userId, status], map: "ix_sessions_user_status")
+  @@index([stationId, status], map: "ix_sessions_station_status")
+  @@map("charging_sessions")
+}
+
+model Payment {
+  id                    Int       @id @default(autoincrement())
+  transactionId         String    @unique @map("transaction_id") @db.VarChar(64)
+  idempotencyKey        String?   @unique @map("idempotency_key") @db.VarChar(64)
+  invoiceNumber         String    @unique @map("invoice_number") @db.VarChar(40)
+  bookingId             Int       @unique @map("booking_id")
+  sessionId             Int?      @map("session_id")
+  userId                Int       @map("user_id")
+  hostId                Int       @map("host_id")
+  paymentMethod         String    @map("payment_method") @db.VarChar(32)
+  gatewayMode           String    @default("simulated") @map("gateway_mode") @db.VarChar(32)
+  gatewayOrderId        String?   @map("gateway_order_id") @db.VarChar(100)
+  gatewayPaymentId      String?   @map("gateway_payment_id") @db.VarChar(100)
+  energyKwh             Decimal   @map("energy_kwh") @db.Decimal(10, 3)
+  ratePerKwh            Decimal   @map("rate_per_kwh") @db.Decimal(8, 2)
+  grossAmountInr        Decimal   @map("gross_amount_inr") @db.Decimal(12, 2)
+  platformCommissionInr Decimal   @map("platform_commission_inr") @db.Decimal(12, 2)
+  hostNetAmountInr      Decimal   @map("host_net_amount_inr") @db.Decimal(12, 2)
+  currency              String    @default("INR") @db.VarChar(8)
+  status                String    @default("pending") @db.VarChar(24)
+  failureReason         String?   @map("failure_reason") @db.VarChar(255)
+  paidAt                DateTime? @map("paid_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking     Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  session     ChargingSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  host        Host             @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  refunds     Refund[]
+  hostEarning HostEarning?
+
+  @@index([userId, status], map: "ix_payments_user_status")
+  @@index([hostId, status], map: "ix_payments_host_status")
+  @@map("payments")
+}
+
+model Refund {
+  id                Int       @id @default(autoincrement())
+  refundReference   String    @unique @map("refund_reference") @db.VarChar(64)
+  paymentId         Int       @map("payment_id")
+  processor User? @relation(fields: [processedByUserId], references: [id], onDelete: SetNull)
+  processedByUserId Int?      @map("processed_by_user_id")
+  amountInr         Decimal   @map("amount_inr") @db.Decimal(12, 2)
+  reason            String    @db.Text
+  status            String    @default("completed") @db.VarChar(24)
+  processedAt       DateTime? @map("processed_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+model HostEarning {
+  id                    Int      @id @default(autoincrement())
+  hostId                Int      @map("host_id")
+  stationId             Int      @map("station_id")
+  paymentId             Int      @unique @map("payment_id")
+  grossRevenueInr       Decimal  @map("gross_revenue_inr") @db.Decimal(12, 2)
+  electricityExpenseInr Decimal  @map("electricity_expense_inr") @db.Decimal(12, 2)
+  platformCommissionInr Decimal  @map("platform_commission_inr") @db.Decimal(12, 2)
+  netProfitInr          Decimal  @map("net_profit_inr") @db.Decimal(12, 2)
+  energySuppliedKwh     Decimal  @map("energy_supplied_kwh") @db.Decimal(10, 3)
+  isReversed            Boolean  @default(false) @map("is_reversed")
+  earnedAt              DateTime @map("earned_at") @db.Timestamptz(6)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  host    Host            @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  station ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  payment Payment         @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([hostId, earnedAt], map: "ix_host_earnings_host_created")
+  @@map("host_earnings")
+}
+
+model PricingSetting {
+  id                     Int      @id @default(autoincrement())
+  hostId                 Int      @map("host_id")
+  stationId              Int      @unique @map("station_id")
+  basePricePerKwh        Decimal  @map("base_price_per_kwh") @db.Decimal(8, 2)
+  minPricePerKwh         Decimal  @map("min_price_per_kwh") @db.Decimal(8, 2)
+  maxPricePerKwh         Decimal  @map("max_price_per_kwh") @db.Decimal(8, 2)
+  desiredProfitMarginPct Decimal  @default(25.00) @map("desired_profit_margin_pct") @db.Decimal(5, 2)
+  peakMultiplier         Decimal  @default(1.20) @map("peak_multiplier") @db.Decimal(4, 2)
+  offPeakDiscountPct     Decimal  @default(15.00) @map("off_peak_discount_pct") @db.Decimal(5, 2)
+  solarDiscountPct       Decimal  @default(10.00) @map("solar_discount_pct") @db.Decimal(5, 2)
+  autoPricingEnabled     Boolean  @default(false) @map("auto_pricing_enabled")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  host    Host            @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  station ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@index([hostId])
+  @@map("pricing_settings")
+}
+
+model PricingHistory {
+  id                   Int      @id @default(autoincrement())
+  stationId            Int      @map("station_id")
+  oldPricePerKwh       Decimal  @map("old_price_per_kwh") @db.Decimal(8, 2)
+  suggestedPricePerKwh Decimal  @map("suggested_price_per_kwh") @db.Decimal(8, 2)
+  appliedPricePerKwh   Decimal  @map("applied_price_per_kwh") @db.Decimal(8, 2)
+  reasonSummary        String   @map("reason_summary") @db.Text
+  appliedBy            String   @default("host") @map("applied_by") @db.VarChar(32)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  station ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@index([stationId])
+  @@map("pricing_history")
+}
+
+model Review {
+  id                Int      @id @default(autoincrement())
+  bookingId         Int      @map("booking_id")
+  stationId         Int      @map("station_id")
+  reviewerUserId    Int      @map("reviewer_user_id")
+  targetUserId      Int      @map("target_user_id")
+  reviewDirection   String   @map("review_direction") @db.VarChar(24)
+  rating            Int
+  comment           String?  @db.Text
+  isVerifiedBooking Boolean  @default(true) @map("is_verified_booking")
+  isReported        Boolean  @default(false) @map("is_reported")
+  reportReason      String?  @map("report_reason") @db.VarChar(255)
+  isHidden          Boolean  @default(false) @map("is_hidden")
+  moderationNote    String?  @map("moderation_note") @db.VarChar(255)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking  Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  station  ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  reviewer User            @relation("ReviewerUser", fields: [reviewerUserId], references: [id], onDelete: Cascade)
+  target   User            @relation("TargetUser", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, reviewerUserId], map: "uq_reviews_booking_reviewer")
+  @@index([stationId, isHidden], map: "ix_reviews_station_visible")
+  @@map("reviews")
+}
+
+model Notification {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @map("user_id")
+  eventType         String   @map("event_type") @db.VarChar(64)
+  title             String   @db.VarChar(160)
+  message           String   @db.Text
+  relatedEntityType String?  @map("related_entity_type") @db.VarChar(40)
+  relatedEntityId   Int?     @map("related_entity_id")
+  isRead            Boolean  @default(false) @map("is_read")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt], map: "ix_notifications_user_read")
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id               Int      @id @default(autoincrement())
+  userId           Int      @unique @map("user_id")
+  soundEnabled     Boolean  @default(true) @map("sound_enabled")
+  bookingAlerts    Boolean  @default(true) @map("booking_alerts")
+  sessionAlerts    Boolean  @default(true) @map("session_alerts")
+  paymentAlerts    Boolean  @default(true) @map("payment_alerts")
+  pricingAlerts    Boolean  @default(true) @map("pricing_alerts")
+  lowBatteryAlerts Boolean  @default(true) @map("low_battery_alerts")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model SupportTicket {
+  id            Int      @id @default(autoincrement())
+  userId        Int      @map("user_id")
+  subject       String   @db.VarChar(180)
+  category      String   @db.VarChar(50)
+  description   String   @db.Text
+  status        String   @default("open") @db.VarChar(24)
+  adminResponse String?  @map("admin_response") @db.Text
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("support_tickets")
+}
+
+model Conversation {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  roleContext String   @map("role_context") @db.VarChar(32)
+  language    String   @default("en") @db.VarChar(10)
+  title       String   @default("EV Assistant Chat") @db.VarChar(160)
+  isCleared   Boolean  @default(false) @map("is_cleared")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([userId])
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id             Int      @id @default(autoincrement())
+  conversationId Int      @map("conversation_id")
+  sender         String   @db.VarChar(16)
+  content        String   @db.Text
+  sourcesJson    String?  @map("sources_json") @db.Text
+  modeUsed       String   @default("local_rag") @map("mode_used") @db.VarChar(32)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt], map: "ix_chat_messages_conv_created")
+  @@map("chat_messages")
+}
+
+model KnowledgeDocument {
+  id         Int       @id @default(autoincrement())
+  filename   String    @unique @db.VarChar(255)
+  title      String    @db.VarChar(255)
+  fileType   String    @map("file_type") @db.VarChar(20)
+  chunkCount Int       @default(0) @map("chunk_count")
+  indexedAt  DateTime? @map("indexed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("knowledge_documents")
+}
+
+model DemandPrediction {
+  id                      Int      @id @default(autoincrement())
+  stationId               Int?     @map("station_id")
+  city                    String   @db.VarChar(100)
+  targetHour              Int      @map("target_hour")
+  dayOfWeek               Int      @map("day_of_week")
+  predictedSessions       Decimal  @map("predicted_sessions") @db.Decimal(8, 2)
+  predictedEnergyKwh      Decimal  @map("predicted_energy_kwh") @db.Decimal(10, 2)
+  predictedUtilizationPct Decimal  @map("predicted_utilization_pct") @db.Decimal(5, 2)
+  isSyntheticModel        Boolean  @default(true) @map("is_synthetic_model")
+  modelVersion            String   @map("model_version") @db.VarChar(64)
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  station ChargingStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+
+  @@index([stationId, targetHour], map: "ix_demand_predictions_station_hour")
+  @@map("demand_predictions")
+}
+
+model EnergyRecord {
+  id               Int      @id @default(autoincrement())
+  userId           Int?     @map("user_id")
+  hostId           Int?     @map("host_id")
+  stationId        Int?     @map("station_id")
+  sessionId        Int?     @map("session_id")
+  energyKwh        Decimal  @map("energy_kwh") @db.Decimal(10, 3)
+  solarEnergyKwh   Decimal  @default(0.000) @map("solar_energy_kwh") @db.Decimal(10, 3)
+  gridEnergyKwh    Decimal  @default(0.000) @map("grid_energy_kwh") @db.Decimal(10, 3)
+  estimatedCostInr Decimal  @map("estimated_cost_inr") @db.Decimal(12, 2)
+  carbonSavedKg    Decimal  @map("carbon_saved_kg") @db.Decimal(10, 3)
+  isPeakHour       Boolean  @default(false) @map("is_peak_hour")
+  recordedAt       DateTime @map("recorded_at") @db.Timestamptz(6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  host    Host?            @relation(fields: [hostId], references: [id], onDelete: SetNull)
+  station ChargingStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  session ChargingSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, recordedAt], map: "ix_energy_records_user_recorded")
+  @@index([stationId, recordedAt], map: "ix_energy_records_station_recorded")
+  @@map("energy_records")
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  actorUserId Int?     @map("actor_user_id")
+  action      String   @db.VarChar(80)
+  entityType  String   @map("entity_type") @db.VarChar(50)
+  entityId    String?  @map("entity_id") @db.VarChar(64)
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  details     String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, action], map: "ix_audit_logs_actor_action")
+  @@map("audit_logs")
+}
+
+model PlatformSetting {
+  id           Int      @id @default(autoincrement())
+  settingKey   String   @unique @map("setting_key") @db.VarChar(80)
+  settingValue String   @map("setting_value") @db.VarChar(255)
+  description  String?  @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("platform_settings")
+}

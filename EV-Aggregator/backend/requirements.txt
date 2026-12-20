@@ -1,0 +1,39 @@
+# Web & API
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+websockets>=13.0
+
+# Database (Supabase PostgreSQL + SQLAlchemy; schema & migrations managed by Prisma)
+sqlalchemy>=2.0.35,<2.1.0
+pg8000>=1.31.0
+cryptography>=43.0.0
+
+# Config & Validation
+pydantic>=2.9.0
+pydantic-settings>=2.5.0,<3
+email-validator>=2.2.0
+python-dotenv>=1.0.1
+
+# Security & Auth
+PyJWT>=2.9.0
+argon2-cffi>=23.1.0
+
+# HTTP Client & Testing
+httpx>=0.28.1,<1
+pytest>=8.3.3
+pytest-asyncio>=0.25.0
+
+# PDF Generation & Parsing
+reportlab>=4.2.5
+Pillow>=10.4.0
+pypdf>=5.0.0
+
+# Machine Learning & Data
+pandas>=2.2.3
+numpy>=1.26.4,<3.0.0
+scikit-learn>=1.5.2
+joblib>=1.4.2
+
+# RAG & Vector Storage
+chromadb>=1.5.9,<2

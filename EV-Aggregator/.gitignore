@@ -1,0 +1,113 @@
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+backend/venv/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets (keep .env.example templates)
+.env
+.env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+*.local
+
+# Databases, Vector Store, ML Artifacts, Uploads & Logs
+*.db
+*.sqlite
+*.sqlite3
+chroma_data/
+backend/chroma_data/
+uploads/
+backend/uploads/
+ml_artifacts/
+backend/ml_artifacts/
+*.joblib
+logs/
+backend/logs/
+*.log
+
+# Node / Frontend / Prisma / Testing
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+coverage/
+prisma/generated/
+playwright-report/
+test-results/
+playwright/.cache/
+
+# Archives & Temp Files
+*.zip
+*.tar.gz
+*.tmp
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+supabase-ca.crt
+*.key
+*.pem
+*.pfx
+*.local.*
+*.crt
+*.cer
+*.db-*
+*.sqlite-*
+*.dump
+*.bak
+*.env.backup
+
+
+# Node.js
+node_modules/
+dist/
+build/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# IDE
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
