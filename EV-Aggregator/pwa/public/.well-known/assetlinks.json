@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.vaishnavi.evaggregator",
+        "sha256_cert_fingerprints": ["DA:AF:9E:8C:95:C4:4F:6A:85:5D:7C:2F:27:C0:06:26:9E:3F:61:85:95:C2:83:05:75:E6:B7:20:F0:69:AB:F7"]
+      }
+    }]
