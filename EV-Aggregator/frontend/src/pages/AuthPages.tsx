@@ -48,7 +48,7 @@ export const LoginPage: React.FC = () => {
     setError('');
     setSubmitting(true);
     try {
-      const res = await authApi.login({ email, password });
+      const res = await authApi.login({ email: email.trim(), password });
       setSessionUser(res.user, res.access_token);
       showToast(`Welcome back, ${res.user.full_name}`, 'success');
       const next = params.get('next');
@@ -155,6 +155,19 @@ export const LoginPage: React.FC = () => {
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
+
+        {!demo && (
+          <details className="text-sm text-slate-600 dark:text-slate-300">
+            <summary className="cursor-pointer font-semibold">Signing in as an administrator?</summary>
+            <p className="mt-2">
+              Use your separate admin email and password here. A driver or host account opens its own
+              dashboard. The project owner creates admin accounts separately.
+            </p>
+            <Link to="/forgot-password" className="inline-block mt-2 text-emerald-700 dark:text-emerald-300 underline">
+              Reset an existing admin password
+            </Link>
+          </details>
+        )}
 
         {demo && (
           <div className="pt-4 border-t border-slate-100 dark:border-emerald-900/60 space-y-2.5">

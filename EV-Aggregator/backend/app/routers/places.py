@@ -4,14 +4,15 @@ import logging
 import re
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
-from app.core.dependencies import get_optional_user
+from app.core.dependencies import get_current_user, get_optional_user
 from app.core.exceptions import AppException, RateLimitError
 from app.middleware.security import InMemoryRateLimiter
 from app.models.auth import User
+from app.services.public_chargers import public_search
 
 router = APIRouter(prefix="/places", tags=["Locality search and directions"])
 limiter = InMemoryRateLimiter(60, 60)
@@ -134,3 +135,18 @@ async def route(data: Trip, user=Depends(get_optional_user)):
         )
     except (TypeError, KeyError, IndexError, ValueError):
         raise AppException("No driving route was found. Move the pins closer to a road.", 422) from None
+
+
+class PublicSearch(Point):
+    radius_km: int = Field(default=10, ge=1, le=100, strict=True)
+
+
+public_limiter = InMemoryRateLimiter(12, 60)
+
+
+@router.post("/public-chargers")
+async def public_chargers(data: PublicSearch, response: Response, user=Depends(get_current_user)):
+    if not public_limiter.check_and_record(str(user.id))[0]:
+        raise RateLimitError("Too many public searches. Please wait one minute.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return await public_search(data.lat, data.lon, data.radius_km)

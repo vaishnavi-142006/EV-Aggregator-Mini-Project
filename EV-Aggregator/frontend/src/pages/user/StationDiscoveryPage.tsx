@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Map as MapIcon, List, LocateFixed, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { favoriteApi, stationApi } from '../../services/endpoints';
 import { ChargingStation } from '../../types';
+import { PublicChargers } from '../../components/PublicChargers';
 import { StationCard } from '../../components/StationCard';
 import { home, Place } from '../../components/MapView';
 import {
@@ -24,13 +25,16 @@ const DAVANAGERE = { lat: 14.4644, lon: 75.9218 };
 export const StationDiscoveryPage: React.FC<{
   defaultView?: 'list' | 'map';
   favoritesOnly?: boolean;
-}> = ({ defaultView = 'list', favoritesOnly = false }) => {
+  publicFirst?: boolean;
+}> = ({ defaultView = 'list', favoritesOnly = false, publicFirst = false }) => {
   const { user } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
 
+  const [external, setExternal] = useState(publicFirst);
+  React.useEffect(() => setExternal(publicFirst && !favoritesOnly), [publicFirst, favoritesOnly, defaultView]);
   const [viewMode, setViewMode] = useState<'list' | 'map'>(defaultView);
   const [coords, setCoords] = useState<Place>(lastCenter);
   const [destination, setDestination] = useState<Place>();
@@ -66,6 +70,7 @@ export const StationDiscoveryPage: React.FC<{
     isError,
     refetch,
   } = useQuery<ChargingStation[]>({
+    enabled: !external,
     queryKey: ['stations', user?.id, favoritesOnly, coords, filters],
     queryFn: () =>
       favoritesOnly
@@ -90,7 +95,7 @@ export const StationDiscoveryPage: React.FC<{
 
   React.useEffect(() => {
     const id = Number(searchParams.get('station'));
-    if (!id) return;
+    if (!id || external) return;
     let active = true;
     stationApi
       .detail(id)
@@ -103,7 +108,7 @@ export const StationDiscoveryPage: React.FC<{
     return () => {
       active = false;
     };
-  }, [searchParams]);
+  }, [searchParams, external]);
   const detectLocation = () => {
     if (!window.isSecureContext || !navigator.geolocation) {
       showToast('GPS needs HTTPS or localhost. Select a pin instead.', 'info');
@@ -142,8 +147,37 @@ export const StationDiscoveryPage: React.FC<{
     navigate(`/user/book/${s.id}`);
   };
 
+  const sources = !favoritesOnly && (
+    <div role="group" aria-label="Charger source" className="inline-flex rounded-xl bg-emerald-600/10 p-1">
+      {['Host stations', 'Public networks'].map((label, index) => (
+        <button
+          key={label}
+          type="button"
+          aria-pressed={external === Boolean(index)}
+          onClick={() => setExternal(Boolean(index))}
+          className={'px-3 py-2 rounded-lg text-sm font-semibold ' + (external === Boolean(index)
+            ? 'bg-emerald-700 text-white'
+            : 'text-emerald-800 dark:text-emerald-200')}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (external) {
+    return (
+      <div className="space-y-6">
+        {sources}
+        <h1 className="text-2xl font-bold">Public charging networks</h1>
+        <PublicChargers center={coords} onCenter={center} userId={user?.id} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {sources}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
@@ -372,7 +406,9 @@ export const StationDiscoveryPage: React.FC<{
       ) : !stations?.length ? (
         <EmptyState
           title="No matching charging stations"
-          description="Try widening the radius or clearing filters."
+          description={filters.verified_only
+            ? 'Verified Hosts Only hides all demo stations, even for approved hosts. Clear it or widen the radius.'
+            : 'Try widening the radius or clearing filters.'}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

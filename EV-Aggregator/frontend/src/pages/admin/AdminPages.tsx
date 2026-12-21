@@ -406,7 +406,8 @@ export const AdminSectionPage: React.FC<{
                 <th className="py-3 px-4">Station</th>
                 <th className="py-3 px-4">City</th>
                 <th className="py-3 px-4">Power / Tariff</th>
-                <th className="py-3 px-4">Active</th>
+                <th className="py-3 px-4">Listing</th>
+                <th className="py-3 px-4">Charger status</th>
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
@@ -419,7 +420,11 @@ export const AdminSectionPage: React.FC<{
                     {s.power_rating_kw} kW • ₹{s.price_per_kwh}/kWh
                   </td>
                   <td className="py-3 px-4">
-                    <StatusBadge status={s.is_active ? 'approved' : 'offline'} />
+                    <span className="font-semibold">{s.is_active ? 'Enabled' : 'Disabled'}</span>
+                    <div className="text-xs">{s.is_demo_sample ? 'Demo station' : s.host_verified ? 'Verified host' : 'Check host verification'}</div>
+                  </td>
+                  <td className="py-3 px-4">
+                    <StatusBadge status={s.availability_status} />
                   </td>
                   <td className="py-3 px-4 text-right">
                     <button

@@ -72,6 +72,7 @@ export const App: React.FC = () => (
                   <Route element={<DashboardLayout />}>
                     <Route path="/user/dashboard" element={<UserDashboardPage />} />
                     <Route path="/user/chargers" element={<StationDiscoveryPage defaultView="list" />} />
+                    <Route path="/user/chargers/public" element={<StationDiscoveryPage publicFirst />} />
                     <Route path="/user/map" element={<StationDiscoveryPage defaultView="map" />} />
                     <Route path="/user/recommendations" element={<RecommendationsPage />} />
                     <Route path="/user/book" element={<BookingPage />} />
