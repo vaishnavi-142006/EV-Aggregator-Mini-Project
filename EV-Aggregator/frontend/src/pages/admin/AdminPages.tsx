@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { refreshListings } from '../../components/HostStations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ShieldCheck,
@@ -22,7 +24,10 @@ export const AdminDashboardPage: React.FC = () => {
   const { data, isLoading, isError, refetch } = useQuery<any>({
     queryKey: ['admin-dashboard'],
     queryFn: adminApi.dashboard,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30000,
   });
+  const [search, setSearch] = useState('');
   if (isLoading) return <LoadingSkeleton count={4} />;
   if (isError) {
     return (
@@ -42,6 +47,13 @@ export const AdminDashboardPage: React.FC = () => {
     );
   }
   const s = data?.stats || {};
+  const hosts: Array<{
+    host_id: number; name: string; verification_status: string; account_active: boolean;
+    stations: Array<{ id: number; name: string; is_active: boolean; status: string }>;
+  }> = data?.host_listings || [];
+  const needle = search.toLowerCase().trim();
+  const matching = hosts.filter((h) => [h.name, '#' + h.host_id, ...h.stations.map((st) => st.name)]
+    .some((text) => text.toLowerCase().includes(needle)));
 
   const kpis = [
     {
@@ -94,6 +106,40 @@ export const AdminDashboardPage: React.FC = () => {
           Live platform metrics, host verifications, transactions, and governance.
         </p>
       </div>
+
+      <section aria-label="Hosts and stations" className="rounded-2xl bg-white dark:bg-[#072217] border border-slate-200 dark:border-emerald-800/70 p-5 space-y-3">
+        <div className="flex flex-wrap justify-between items-center gap-3">
+          <h2 className="font-bold">Hosts and stations</h2>
+          <button className="text-sm font-semibold underline" onClick={() => refetch()}>Refresh</button>
+        </div>
+        <input aria-label="Find a host or station" className="w-full rounded-xl p-3 text-sm bg-slate-50 dark:bg-emerald-950/60 border border-slate-200 dark:border-emerald-800"
+          value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by host, host ID or station" />
+        <div className="max-h-72 overflow-y-auto divide-y divide-slate-200 dark:divide-emerald-900/60">
+          {!Array.isArray(data?.host_listings) ? <p>Host listing data is unavailable. Check the API deployment.</p>
+            : !matching.length && <p className="text-sm">No matching hosts.</p>}
+          {matching.map((h) => (
+            <div key={h.host_id} className="py-3 text-sm grid sm:grid-cols-2 gap-2 break-words">
+              <div>
+                <strong>{h.name} · Host #{h.host_id}</strong>
+                <span className="ml-2 text-xs">{h.stations.length} {h.stations.length === 1 ? 'station' : 'stations'}</span>
+                <div className="mt-1">Verification <StatusBadge status={h.verification_status} /></div>
+                {!h.account_active && <p>Account inactive or suspended</p>}
+              </div>
+              <div>
+                {!h.stations.length && <p>No station registered</p>}
+                {h.stations.map((st) => (
+                  <p key={st.id}>{st.name} #{st.id} · {!st.is_active ? 'Disabled' :
+                    !h.account_active || h.verification_status !== 'approved' ? 'Hidden from drivers' : st.status}</p>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-4 text-sm text-emerald-700 dark:text-emerald-400 font-semibold">
+          <Link to="/admin/verifications">Review applications</Link>
+          <Link to="/admin/stations">Manage stations</Link>
+        </div>
+      </section>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {kpis.map((k) => (
@@ -301,7 +347,7 @@ export const AdminSectionPage: React.FC<{
                             },
                           );
                           showToast('Host approved!', 'success');
-                          queryClient.invalidateQueries({ queryKey: ['admin-vers'] });
+                          refreshListings(queryClient);
                         } catch (err) {
                           showToast(extractErrorMessage(err), 'error');
                         }
@@ -325,7 +371,7 @@ export const AdminSectionPage: React.FC<{
                             remarks[v.id] || 'Requires correction',
                           );
                           showToast('Application rejected', 'info');
-                          queryClient.invalidateQueries({ queryKey: ['admin-vers'] });
+                          refreshListings(queryClient);
                         } catch (err) {
                           showToast(extractErrorMessage(err), 'error');
                         }
@@ -369,7 +415,12 @@ export const AdminSectionPage: React.FC<{
                   <td className="py-3 px-4 capitalize">{u.role.replace('_', ' ')}</td>
                   <td className="py-3 px-4">{u.city || '—'}</td>
                   <td className="py-3 px-4">
-                    <StatusBadge status={u.is_suspended ? 'suspended' : 'approved'} />
+                    <StatusBadge status={u.is_suspended ? 'suspended' : u.is_active ? 'active' : 'inactive'} />
+                    {u.role === 'charging_host' && (
+                      <div className="mt-1 text-xs">
+                        Host #{u.host_id} · Verification <StatusBadge status={u.host_status || 'not_submitted'} />
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 px-4 text-right">
                     {u.role !== 'admin' && (
@@ -377,7 +428,7 @@ export const AdminSectionPage: React.FC<{
                         type="button"
                         onClick={async () => {
                           await adminApi.suspendUser(u.id, !u.is_suspended, 'Admin action');
-                          queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+                          refreshListings(queryClient);
                           showToast('User status updated', 'info');
                         }}
                         className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-emerald-800 text-xs font-semibold inline-flex items-center gap-1"
@@ -431,7 +482,7 @@ export const AdminSectionPage: React.FC<{
                       type="button"
                       onClick={async () => {
                         await adminApi.toggleStation(s.id);
-                        queryClient.invalidateQueries({ queryKey: ['admin-stations'] });
+                        refreshListings(queryClient);
                         showToast('Station toggled', 'info');
                       }}
                       className="px-3 py-1.5 rounded-lg border border-emerald-500/40 text-xs font-semibold"

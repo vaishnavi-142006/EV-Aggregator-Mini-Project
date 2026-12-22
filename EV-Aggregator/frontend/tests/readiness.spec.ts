@@ -53,16 +53,21 @@ test('Assistant cites the connector guide and declines unsupported warranty ques
 });
 
 test('New host submits two files and an admin checks each before approval', async ({ page }) => {
+  const suffix = String(Date.now());
+  const hostName = 'Aruna Sample ' + suffix;
+  const shop = 'Aruna Sample Shop ' + suffix;
+  const station = 'Campus AC ' + suffix;
+  const email = 'aruna.' + suffix + '@example.com';
   await page.goto('/host-register');
-  await page.locator('form input').nth(0).fill('Aruna Sample');
+  await page.locator('form input').nth(0).fill(hostName);
   await page.locator('input[type=tel]').fill('+919945005891');
-  await page.locator('input[type=email]').fill('aruna.' + Date.now() + '@example.com');
-  await page.getByPlaceholder(/Vidyanagar EV Point/).fill('Aruna Sample Shop');
+  await page.locator('input[type=email]').fill(email);
+  await page.getByPlaceholder(/Vidyanagar EV Point/).fill(shop);
   for (const field of await page.locator('input[type=password]').all()) await field.fill('DemoUser@2026!');
   await page.getByRole('button', { name: 'Register as Host' }).click();
   await expect(page).toHaveURL(/host\/dashboard/, { timeout: 12000 });
   await page.goto('/host/verification');
-  await page.getByPlaceholder('Applicant Full Name').fill('Aruna Sample');
+  await page.getByPlaceholder('Applicant Full Name').fill(hostName);
   await page.getByPlaceholder('Contact Phone').fill('+919945005891');
   await page.getByPlaceholder(/Parking Details/).fill('Two bays');
   await page.getByPlaceholder(/Describe charger/).fill('Sample charging point, AC 7.4 kW');
@@ -95,7 +100,7 @@ test('New host submits two files and an admin checks each before approval', asyn
   await expect(page).toHaveURL(/login/);
   await demo(page, 'admin');
   await page.goto('/admin/verifications');
-  const card = page.getByRole('heading', { name: /Aruna Sample/ }).locator('../../..');
+  const card = page.getByRole('heading', { name: new RegExp(hostName) }).locator('../../..');
   const approve = card.getByRole('button', { name: 'Approve', exact: true });
   await expect(approve).toBeDisabled();
   for (const btn of await card.getByRole('button', { name: /Download #/ }).all()) {
@@ -107,6 +112,49 @@ test('New host submits two files and an admin checks each before approval', asyn
   await expect(approve).toBeEnabled();
   await approve.click();
   await expect(card.getByText('approved', { exact: true })).toBeVisible();
+  await page.goto('/admin/dashboard');
+  await page.getByLabel('Find a host or station').fill(shop);
+  await expect(page.getByText('No station registered', { exact: true })).toBeVisible();
+  await page.getByTestId('header-logout-btn').click();
+  await expect(page).toHaveURL(/login/);
+  await page.locator('input[type=email]').fill(email);
+  await page.locator('input[type=password]').fill('DemoUser@2026!');
+  await page.locator('form button[type=submit]').click();
+  await expect(page).toHaveURL(/host\/dashboard/);
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.getByRole('link', { name: 'Register your first station' }).click();
+  await page.getByPlaceholder('Station Name').fill(station);
+  await page.getByPlaceholder('Approx Area / Locality').fill('Vidyanagar');
+  await page.getByPlaceholder(/Full Address/).fill('Fictional testing address 42');
+  await page.route('**/api/v1/places/reverse', (r) => r.fulfill({ body: 'null', contentType: 'application/json' }));
+  await page.getByLabel('Interactive charging map').click({ position: { x: 180, y: 125 } });
+  await page.getByLabel(/I confirm this pin/).check();
+  const send = page.getByRole('button', { name: 'Register Charging Station' });
+  await page.getByPlaceholder(/Selling Price/).fill('1');
+  await send.click();
+  await expect(page.getByText(/selling price must be at least/)).toBeVisible();
+  await page.getByPlaceholder(/Selling Price/).fill('13');
+  await send.click();
+  await expect(page.getByText('Saved and confirmed in My Chargers.')).toBeVisible({ timeout: 12000 });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: station })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/host/dashboard');
+  await expect(page.getByRole('region', { name: 'My charging stations' }).getByText(station)).toBeVisible();
+  await page.getByTestId('header-logout-btn').click();
+  await expect(page).toHaveURL(/login/);
+  await demo(page, 'admin');
+  await page.getByLabel('Find a host or station').fill(shop);
+  await expect(page.getByRole('region', { name: 'Hosts and stations' }).getByText(station, { exact: false })).toBeVisible();
+  await page.getByTestId('header-logout-btn').click();
+  await expect(page).toHaveURL(/login/);
+  await demo(page, 'user');
+  await page.getByLabel('Search all host stations').fill(station);
+  const listing = page.getByRole('region', { name: 'All host stations' });
+  await expect(listing.getByText(station, { exact: true })).toBeVisible();
+  await expect(listing.getByText(/Fictional testing address/)).toHaveCount(0);
+  await listing.getByRole('link', { name: 'Check slots' }).click();
+  await expect(page).toHaveURL(/user\/book\/\d+$/);
 });
 
 test('Forgot password opens a fresh one-time link and accepts the new login', async ({ page, request }) => {
@@ -134,4 +182,16 @@ test('Forgot password opens a fresh one-time link and accepts the new login', as
   await page.locator('input[type=password]').fill('NewDemoPass@2026!');
   await page.locator('form button[type=submit]').click();
   await expect(page).toHaveURL(/user\/dashboard/);
+});
+
+test('A failed My Chargers request is distinct from an empty list and can be retried', async ({ page }) => {
+  await demo(page, 'host');
+  const path = '**/api/v1/stations/host/mine';
+  await page.route(path, (r) => r.fulfill({ status: 503, json: { error: { message: 'Test outage' } } }));
+  await page.goto('/host/chargers');
+  await expect(page.getByText('Could not load your chargers.')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText(/No chargers registered/)).toHaveCount(0);
+  await page.unroute(path);
+  await page.getByRole('button', { name: 'Retry loading chargers' }).click();
+  await expect(page.getByRole('heading', { name: /Vidyanagar Home Solar Charger/ })).toBeVisible();
 });

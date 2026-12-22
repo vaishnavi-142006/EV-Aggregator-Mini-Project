@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, Upload, AlertCircle } from 'lucide-react';
 import { hostApi } from '../../services/endpoints';
@@ -123,6 +124,14 @@ export const HostVerificationPage: React.FC = () => {
         </div>
         {hostProfile && <StatusBadge status={hostProfile.verification_status} />}
       </div>
+
+      {hostProfile?.verification_status === 'approved' && (
+        <div className="rounded-xl border border-emerald-500/40 p-4 text-sm space-y-2">
+          <strong>Host #{hostProfile.id} approved</strong>
+          <p>Check your station list. A charger needs its own location, connector and price before drivers can find it.</p>
+          <Link className="font-semibold underline" to="/host/chargers">Check My Chargers</Link>
+        </div>
+      )}
 
       <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
         <AlertCircle className="w-4 h-4 shrink-0" />

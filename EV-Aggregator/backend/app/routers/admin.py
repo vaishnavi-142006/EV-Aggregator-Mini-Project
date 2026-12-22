@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.dependencies import require_roles
 from app.core.exceptions import AppException, NotFoundError
 from app.database.connection import get_db
-from app.models.auth import Role, User
+from app.models.auth import Role, User, UserProfile
 from app.models.booking import Booking, ChargingSession
 from app.models.community import Review, SupportTicket
 from app.models.finance import Payment
@@ -70,22 +70,46 @@ def admin_dashboard(
         .scalar()
         or 0
     )
+    # One admin-only row per host, including accounts with no station yet.
     host_rows = (
-        db.query(Host.verification_status, func.count(Host.id)).group_by(Host.verification_status).all()
+        db.query(Host.id, Host.business_name, Host.verification_status, UserProfile.full_name,
+                 User.is_active, User.is_suspended)
+        .join(User, User.id == Host.user_id)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .filter(User.is_deleted.is_(False))
+        .order_by(Host.id.desc())
+        .all()
     )
-    total_hosts = sum(int(c) for _, c in host_rows)
-    verified_hosts = sum(int(c) for st, c in host_rows if st == "approved")
+    total_hosts = len(host_rows)
+    verified_hosts = sum(h.verification_status == "approved" for h in host_rows)
+    listings = {
+        h.id: {
+            "host_id": h.id,
+            "name": h.business_name or h.full_name or f"Host #{h.id}",
+            "verification_status": h.verification_status,
+            "account_active": h.is_active and not h.is_suspended,
+            "stations": [],
+        }
+        for h in host_rows
+    }
     pending_verifications = (
         db.query(func.count(HostVerification.id)).filter(HostVerification.status == "pending").scalar() or 0
     )
     station_rows = (
-        db.query(ChargingStation.is_active, func.count(ChargingStation.id))
+        db.query(ChargingStation.id, ChargingStation.host_id, ChargingStation.name,
+                 ChargingStation.is_active, ChargingStation.availability_status)
         .filter(ChargingStation.is_deleted.is_(False))
-        .group_by(ChargingStation.is_active)
+        .order_by(ChargingStation.id.desc())
         .all()
     )
-    total_stations = sum(int(c) for _, c in station_rows)
-    active_stations = sum(int(c) for act, c in station_rows if act)
+    total_stations = len(station_rows)
+    active_stations = sum(bool(s.is_active) for s in station_rows)
+    for station in station_rows:
+        if station.host_id in listings:
+            listings[station.host_id]["stations"].append({
+                "id": station.id, "name": station.name, "is_active": station.is_active,
+                "status": station.availability_status,
+            })
 
     booking_rows = db.query(Booking.status, func.count(Booking.id)).group_by(Booking.status).all()
     total_bookings = sum(int(c) for _, c in booking_rows)
@@ -126,6 +150,7 @@ def admin_dashboard(
                 "total_transaction_value_inr": round(tx_val, 2),
                 "platform_commission_inr": round(commission_val, 2),
             },
+            "host_listings": list(listings.values()),
             "monthly_growth": [monthly[k] for k in sorted(monthly.keys())],
         }
     )
@@ -157,6 +182,7 @@ def list_users(
                 "role": u.role.name if u.role else "",
                 "is_active": u.is_active,
                 "is_suspended": u.is_suspended,
+                "host_id": u.host.id if u.host else None,
                 "host_status": u.host.verification_status if u.host else None,
                 "created_at": u.created_at.isoformat(),
             }

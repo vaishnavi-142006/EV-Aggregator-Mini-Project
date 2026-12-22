@@ -1,4 +1,6 @@
 import React from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { HostStationList } from '../../components/HostStations';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -16,16 +18,22 @@ import { dashboardApi } from '../../services/endpoints';
 import { EmptyState, LoadingSkeleton, StatusBadge } from '../../components/UIPrimitives';
 
 export const HostDashboardPage: React.FC = () => {
+  const { user } = useAuth();
   const { data, isLoading, isError, refetch } = useQuery<any>({
-    queryKey: ['host-dashboard'],
+    queryKey: ['host-dashboard', user?.id],
+    refetchOnWindowFocus: true,
     queryFn: dashboardApi.host,
   });
 
-  if (isLoading) return <LoadingSkeleton count={5} />;
+  if (isLoading) return (
+    <div className="space-y-6"><HostStationList /><LoadingSkeleton count={3} /></div>
+  );
   if (isError) {
     return (
-      <EmptyState
-        title="Unable to load Charging Host Dashboard"
+      <div className="space-y-6">
+        <HostStationList />
+        <EmptyState
+        title="Unable to load host statistics"
         description="The backend took too long or returned an error. Click retry to fetch fresh data."
         action={
           <button
@@ -36,7 +44,8 @@ export const HostDashboardPage: React.FC = () => {
             Retry Dashboard
           </button>
         }
-      />
+        />
+      </div>
     );
   }
 
@@ -92,6 +101,8 @@ export const HostDashboardPage: React.FC = () => {
           </Link>
         </div>
       )}
+
+      <HostStationList verification={host.verification_status} />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

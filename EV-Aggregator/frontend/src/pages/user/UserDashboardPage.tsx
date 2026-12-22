@@ -13,6 +13,7 @@ import {
   Calculator,
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { DriverStations } from '../../components/DriverStations';
 import { dashboardApi, energyApi } from '../../services/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { BatteryGauge, EmptyState, LoadingSkeleton, StatusBadge } from '../../components/UIPrimitives';
@@ -23,7 +24,8 @@ export const UserDashboardPage: React.FC = () => {
   const navigate = useNavigate();
 
   const { data, isLoading, isError, refetch } = useQuery<any>({
-    queryKey: ['user-dashboard'],
+    queryKey: ['user-dashboard', user?.id],
+    refetchOnWindowFocus: true,
     queryFn: dashboardApi.user,
   });
 
@@ -35,6 +37,8 @@ export const UserDashboardPage: React.FC = () => {
   if (isLoading) return <LoadingSkeleton count={5} />;
   if (isError) {
     return (
+      <div className="space-y-6">
+      <DriverStations />
       <EmptyState
         title="Unable to load EV User Dashboard"
         description="The backend took too long or returned an error. Click retry to fetch fresh data."
@@ -48,6 +52,7 @@ export const UserDashboardPage: React.FC = () => {
           </button>
         }
       />
+      </div>
     );
   }
 
@@ -180,6 +185,8 @@ export const UserDashboardPage: React.FC = () => {
           ))}
         </div>
       </div>
+
+      <DriverStations />
 
       {/* Upcoming Bookings + Energy Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

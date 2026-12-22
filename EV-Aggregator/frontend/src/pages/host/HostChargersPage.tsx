@@ -1,7 +1,10 @@
 import { Travel } from '../../components/Travel';
 import { home, Place } from '../../components/MapView';
 import React, { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { LoadFailure, refreshListings, useMyStations } from '../../components/HostStations';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Power, Clock } from 'lucide-react';
 import { stationApi } from '../../services/endpoints';
 import { ChargingStation } from '../../types';
@@ -16,6 +19,11 @@ export const HostChargersPage: React.FC<{
 }> = ({ mode }) => {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saved, setSaved] = useState<ChargingStation>();
   const [deleteTarget, setDeleteTarget] = useState<ChargingStation | null>(null);
   const [selectedScheduleStation, setSelectedScheduleStation] = useState<number | ''>('');
   const [scheduleRules, setScheduleRules] = useState(
@@ -51,8 +59,8 @@ export const HostChargersPage: React.FC<{
     price_per_kwh: 13.0,
     address: '',
     approx_area: '',
-    city: 'Davanagere',
-    state: 'Karnataka',
+    city: user?.city || 'Davanagere',
+    state: user?.state || 'Karnataka',
 
     open_time: '06:00',
     close_time: '23:00',
@@ -66,10 +74,7 @@ export const HostChargersPage: React.FC<{
     port_count: 1,
   });
 
-  const { data: stations, isLoading } = useQuery<ChargingStation[]>({
-    queryKey: ['host-stations'],
-    queryFn: stationApi.hostMine,
-  });
+  const { data: stations, isLoading, error, refetch } = useMyStations();
 
   React.useEffect(() => {
     const first = stations?.[0];
@@ -82,13 +87,22 @@ export const HostChargersPage: React.FC<{
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
+    setSaved(undefined);
+    setSaveError('');
+    if (!pin || !confirmed) {
+      setSaveError('Choose a pin on the map and confirm the entrance before saving.');
+      return;
+    }
+    if (form.price_per_kwh < form.electricity_cost_per_kwh) {
+      setSaveError('The selling price must be at least the electricity cost per kWh.');
+      return;
+    }
+    setSaving(true);
     try {
-      if (!pin || !confirmed) {
-        showToast('Choose and confirm the charger pin first.', 'error');
-        return;
-      }
+      let result: ChargingStation;
       if (editing) {
-        await stationApi.update(editing.id, {
+        result = await stationApi.update(editing.id, {
           connectors: ports,
           solar_capacity_kw: form.has_solar ? form.solar_capacity_kw : 0,
           name: form.name,
@@ -102,8 +116,8 @@ export const HostChargersPage: React.FC<{
           electricity_cost_per_kwh: form.electricity_cost_per_kwh,
           has_solar: form.has_solar,
         });
-      } else
-        await stationApi.create({
+      } else {
+        result = await stationApi.create({
           latitude: pin.lat,
           longitude: pin.lon,
           ...form,
@@ -118,16 +132,26 @@ export const HostChargersPage: React.FC<{
             },
           ],
         });
-      showToast(editing ? 'Station updated' : 'Charging station registered successfully!', 'success');
+      }
+      if (!result?.id || (user?.host_id != null && result.host_id !== user.host_id)) {
+        throw new Error('Could not confirm the station for this account. Check My Chargers before retrying.');
+      }
+      refreshListings(queryClient, true);
+      // Read back the committed station using the signed-in host, including after a cold start.
+      await refetch();
+      setSaved(result);
       setPin(undefined);
       setConfirmed(false);
       setEditing(undefined);
       setVersion((v) => v + 1);
-      queryClient.invalidateQueries({ queryKey: ['stations'] });
-      queryClient.invalidateQueries({ queryKey: ['host-stations'] });
       setForm({ ...form, name: '', address: '', approx_area: '' });
+      if (mode === 'new') navigate('/host/chargers', { replace: true });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      showToast(extractErrorMessage(err), 'error');
+      setSaveError(extractErrorMessage(err));
+      void refetch();
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -136,7 +160,7 @@ export const HostChargersPage: React.FC<{
       const nextStatus = s.availability_status === 'available' ? 'offline' : 'available';
       await stationApi.update(s.id, { availability_status: nextStatus });
       showToast(`Station marked ${nextStatus}`, 'info');
-      queryClient.invalidateQueries({ queryKey: ['host-stations'] });
+      refreshListings(queryClient);
     } catch (err) {
       showToast(extractErrorMessage(err), 'error');
     }
@@ -146,8 +170,9 @@ export const HostChargersPage: React.FC<{
     if (!deleteTarget) return;
     try {
       await stationApi.remove(deleteTarget.id);
+      if (saved?.id === deleteTarget.id) setSaved(undefined);
       showToast('Charging station removed', 'info');
-      queryClient.invalidateQueries({ queryKey: ['host-stations'] });
+      refreshListings(queryClient);
     } catch (err) {
       showToast(extractErrorMessage(err), 'error');
     } finally {
@@ -161,12 +186,14 @@ export const HostChargersPage: React.FC<{
     try {
       await stationApi.saveSchedule(sid, scheduleRules);
       showToast('Weekly availability schedule updated!', 'success');
-      queryClient.invalidateQueries({ queryKey: ['host-stations'] });
+      refreshListings(queryClient);
     } catch (err) {
       showToast(extractErrorMessage(err), 'error');
     }
   };
 
+  if (mode === 'schedule' && error) return <LoadFailure error={error} retry={refetch} />;
+  if (mode === 'schedule' && isLoading) return <LoadingSkeleton />;
   if (mode === 'schedule') {
     const activeStation = (stations || []).find(
       (s) => s.id === Number(selectedScheduleStation || stations?.[0]?.id),
@@ -275,6 +302,18 @@ export const HostChargersPage: React.FC<{
         </p>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <span>Host #{user?.host_id} · {user?.full_name}</span>
+        {mode === 'list' && !editing && <Link className="font-semibold underline" to="/host/chargers/new">+ Add Charger</Link>}
+      </div>
+      {saved && !editing && mode === 'list' && (
+        <div role="status" className="rounded-xl border border-emerald-500/40 p-4 text-sm">
+          <strong>{saved.name} · Station #{saved.id} · Host #{saved.host_id}</strong>
+          <p>{!error && stations?.some((s) => s.id === saved.id)
+            ? 'Saved and confirmed in My Chargers.'
+            : 'The server accepted this station, but the list could not confirm it. Refresh before adding another.'}</p>
+        </div>
+      )}
       {(mode === 'new' || editing) && (
         <form
           onSubmit={handleCreate}
@@ -282,6 +321,7 @@ export const HostChargersPage: React.FC<{
         >
           <input
             required
+            minLength={3} maxLength={150}
             placeholder="Station Name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -324,31 +364,40 @@ export const HostChargersPage: React.FC<{
             <option value="Bharat AC-001">Bharat AC-001</option>
             <option value="3-Pin 16A">3-Pin 16A</option>
           </select>
-          <input
-            type="number"
-            step="0.1"
-            disabled={!!editing}
-            placeholder="Power (kW)"
-            value={form.power_rating_kw}
-            onChange={(e) => setForm({ ...form, power_rating_kw: Number(e.target.value) })}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-emerald-800 bg-slate-50 dark:bg-emerald-950/60 text-sm"
-          />
-          <input
-            type="number"
-            step="0.01"
-            placeholder="Selling Price (INR/kWh)"
-            value={form.price_per_kwh}
-            onChange={(e) => setForm({ ...form, price_per_kwh: Number(e.target.value) })}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-emerald-800 bg-slate-50 dark:bg-emerald-950/60 text-sm"
-          />
-          <input
-            type="number"
-            step="0.01"
-            placeholder="Electricity Cost (INR/kWh)"
-            value={form.electricity_cost_per_kwh}
-            onChange={(e) => setForm({ ...form, electricity_cost_per_kwh: Number(e.target.value) })}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-emerald-800 bg-slate-50 dark:bg-emerald-950/60 text-sm"
-          />
+          <label className="grid gap-1 text-sm">Power (kW)
+            <input
+              type="number"
+              step="0.1"
+              disabled={!!editing}
+              required min="0.1" max="500"
+              placeholder="Power (kW)"
+              value={form.power_rating_kw}
+              onChange={(e) => setForm({ ...form, power_rating_kw: Number(e.target.value) })}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-emerald-800 bg-slate-50 dark:bg-emerald-950/60 text-sm"
+            />
+          </label>
+          <label className="grid gap-1 text-sm">Selling price (INR/kWh)
+            <input
+              type="number"
+              step="0.01"
+              required min="0.01" max="200"
+              placeholder="Selling Price (INR/kWh)"
+              value={form.price_per_kwh}
+              onChange={(e) => setForm({ ...form, price_per_kwh: Number(e.target.value) })}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-emerald-800 bg-slate-50 dark:bg-emerald-950/60 text-sm"
+            />
+          </label>
+          <label className="grid gap-1 text-sm">Electricity cost (INR/kWh)
+            <input
+              type="number"
+              step="0.01"
+              required min="0" max="100"
+              placeholder="Electricity Cost (INR/kWh)"
+              value={form.electricity_cost_per_kwh}
+              onChange={(e) => setForm({ ...form, electricity_cost_per_kwh: Number(e.target.value) })}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-emerald-800 bg-slate-50 dark:bg-emerald-950/60 text-sm"
+            />
+          </label>
           <input
             required
             aria-label="State"
@@ -469,6 +518,7 @@ export const HostChargersPage: React.FC<{
           )}
           <input
             required
+            minLength={2} maxLength={150}
             placeholder="Approx Area / Locality"
             value={form.approx_area}
             onChange={(e) => setForm({ ...form, approx_area: e.target.value })}
@@ -483,6 +533,7 @@ export const HostChargersPage: React.FC<{
           />
           <input
             required
+            minLength={5} maxLength={500}
             placeholder="Full Address (protected until booking approval)"
             value={form.address}
             onChange={(e) => setForm({ ...form, address: e.target.value })}
@@ -529,23 +580,35 @@ export const HostChargersPage: React.FC<{
             />
             Solar Energy Backed
           </label>
+          {saveError && (
+            <div role="alert" className="col-span-full rounded-xl bg-rose-500/10 p-4 text-sm text-rose-800 dark:text-rose-200">
+              <strong>Station save could not be confirmed.</strong> {saveError}
+              <p>Check the list below before submitting again.</p>
+            </div>
+          )}
           <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
             <button
+              disabled={saving}
               type="submit"
               className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center gap-1.5"
             >
-              <Plus className="w-4 h-4" /> {editing ? 'Save charger' : 'Register Charging Station'}
+              <Plus className="w-4 h-4" /> {saving ? 'Saving…' : editing ? 'Save charger' : 'Register Charging Station'}
             </button>
           </div>
         </form>
       )}
 
-      {isLoading ? (
+      {error ? (
+        <LoadFailure error={error} retry={refetch} />
+      ) : isLoading ? (
         <LoadingSkeleton count={3} />
+      ) : saved && mode === 'list' && !stations?.length ? (
+        <button type="button" className="underline" onClick={() => refetch()}>Refresh My Chargers</button>
       ) : !stations || stations.length === 0 ? (
         <EmptyState
           title="No chargers registered yet"
-          description="Register your first charger to start hosting EV drivers."
+          description="No saved charging station is linked to this host account. Host verification and station registration are separate steps."
+          action={mode === 'list' && <Link className="underline font-semibold" to="/host/chargers/new">Register your first station</Link>}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -557,6 +620,7 @@ export const HostChargersPage: React.FC<{
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-bold text-slate-900 dark:text-white">{s.name}</h3>
+                  <span className="text-xs">Station #{s.id} · Host #{s.host_id}{!s.is_active && ' · Disabled by admin'}</span>
                   <p className="text-xs text-slate-500">
                     {s.address} • {s.city}
                   </p>
